@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "BootstrapState": {
+      "title": "BootstrapState",
+      "description": "Menandai bahwa akun Admin pertama sudah dibuat agar wizard setup awal terkunci.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["initialized", "adminUid", "createdAt"]
+    },
+    "AppUser": {
+      "title": "AppUser",
+      "description": "Profil pengguna sistem Stock Opname beserta peran dan status aktif.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["ADMIN", "PETUGAS"] },
+        "aktif": { "type": "boolean" },
+        "lastActive": { "type": "number" },
+        "lastLokasi": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["uid", "nama", "email", "role", "aktif", "lastActive", "lastLokasi", "createdAt"]
+    },
+    "StockSession": {
+      "title": "StockSession",
+      "description": "Sesi kegiatan Stock Opname gudang.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gudang": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "catatan": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["AKTIF", "SELESAI"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "nama", "gudang", "tanggal", "catatan", "status", "createdBy", "createdAt"]
+    },
+    "MasterSkuItem": {
+      "title": "MasterSkuItem",
+      "description": "Data induk produk beserta daftar barcode dan stok sistem.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "barcodes": { "type": "array" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "satuan": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "stokSistem": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["sku", "barcodes", "nama", "satuan", "stokSistem"]
+    },
+    "BarcodeIndexItem": {
+      "title": "BarcodeIndexItem",
+      "description": "Indeks pemetaan cepat dari kode barcode ke SKU induk.",
+      "type": "object",
+      "properties": {
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "skuDocId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["barcode", "sku", "skuDocId", "updatedAt"]
+    },
+    "MasterLokasiItem": {
+      "title": "MasterLokasiItem",
+      "description": "Data induk lokasi atau rak penyimpanan gudang.",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["kode", "nama"]
+    },
+    "CountRecord": {
+      "title": "CountRecord",
+      "description": "Hasil hitung stock opname per kombinasi sesi, lokasi, dan SKU.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lokasi": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "barcodeScanned": { "type": "string", "maxLength": 120 },
+        "namaProduk": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "satuan": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "qty": { "type": "number" },
+        "status": { "type": "string", "enum": ["Terdaftar", "Tidak Terdaftar"] },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "sessionId", "lokasi", "sku", "barcodeScanned", "namaProduk", "satuan", "qty", "status", "userId", "userName", "createdAt", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Catatan audit perubahan data stock opname, master barcode, dan user.",
+      "type": "object",
+      "properties": {
+        "aksi": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "target": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nilaiLama": { "type": "string", "maxLength": 500 },
+        "nilaiBaru": { "type": "string", "maxLength": 500 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "waktu": { "type": "number" }
+      },
+      "required": ["aksi", "target", "nilaiLama", "nilaiBaru", "userId", "userName", "waktu"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Undangan akun petugas/admin via email Google agar dapat masuk tanpa setup password.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["ADMIN", "PETUGAS"] },
+        "aktif": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["email", "nama", "role", "aktif", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/system/bootstrap": {
+      "schema": { "$ref": "#/entities/BootstrapState" },
+      "description": "Status inisialisasi akun admin pertama."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "Dokumen profil dan peran pengguna."
+    },
+    "/userInvites/{emailId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Undangan peran berdasarkan email untuk login Google."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StockSession" },
+      "description": "Sesi kegiatan stock opname."
+    },
+    "/masterSku/{skuId}": {
+      "schema": { "$ref": "#/entities/MasterSkuItem" },
+      "description": "Master SKU gudang."
+    },
+    "/barcodeIndex/{barcodeId}": {
+      "schema": { "$ref": "#/entities/BarcodeIndexItem" },
+      "description": "Indeks pencarian cepat barcode ke SKU."
+    },
+    "/masterLokasi/{lokasiId}": {
+      "schema": { "$ref": "#/entities/MasterLokasiItem" },
+      "description": "Master lokasi atau rak gudang."
+    },
+    "/counts/{countId}": {
+      "schema": { "$ref": "#/entities/CountRecord" },
+      "description": "Catatan hasil hitung per sesi, lokasi, dan SKU."
+    },
+    "/auditLog/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Jejak audit aktivitas sistem."
+    }
+  }
+}

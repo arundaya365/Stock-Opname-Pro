@@ -1,0 +1,333 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 160 && id.matches('^[a-zA-Z0-9._@\\-+]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'aysa.kimi@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isBootstrappedAdmin() || (isSignedIn() && userDocExists() && currentUserData().aktif == true);
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isActiveUser() && currentUserData().role == 'ADMIN');
+    }
+
+    function isSessionActive(sessionId) {
+      return isValidId(sessionId) &&
+        exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+        get(/databases/$(database)/documents/sessions/$(sessionId)).data.status == 'AKTIF';
+    }
+
+    function isBootstrapPending() {
+      return !exists(/databases/$(database)/documents/system/bootstrap);
+    }
+
+    function hasValidInvite() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/userInvites/$(request.auth.token.email)) &&
+        get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data.aktif == true;
+    }
+
+    function inviteData() {
+      return get(/databases/$(database)/documents/userInvites/$(request.auth.token.email)).data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidBootstrap(data) {
+      return data.keys().hasAll(['initialized', 'adminUid', 'createdAt']) &&
+        data.keys().hasOnly(['initialized', 'adminUid', 'createdAt']) &&
+        data.initialized == true &&
+        isValidId(data.adminUid) &&
+        data.adminUid == request.auth.uid &&
+        data.createdAt is number;
+    }
+
+    function isValidUser(data, uid) {
+      return data.keys().hasAll(['uid', 'nama', 'email', 'role', 'aktif', 'lastActive', 'lastLokasi', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'nama', 'email', 'role', 'aktif', 'lastActive', 'lastLokasi', 'createdAt']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['ADMIN', 'PETUGAS'] &&
+        data.aktif is bool &&
+        data.lastActive is number &&
+        data.lastLokasi is string && data.lastLokasi.size() <= 120 &&
+        data.createdAt is number;
+    }
+
+    function isValidUserInvite(data, emailId) {
+      return data.keys().hasAll(['email', 'nama', 'role', 'aktif', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'nama', 'role', 'aktif', 'createdBy', 'createdAt']) &&
+        data.email == emailId &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        data.role in ['ADMIN', 'PETUGAS'] &&
+        data.aktif is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is number;
+    }
+
+    function isValidSession(data, sessionId) {
+      return data.keys().hasAll(['id', 'nama', 'gudang', 'tanggal', 'catatan', 'status', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'nama', 'gudang', 'tanggal', 'catatan', 'status', 'createdBy', 'createdAt']) &&
+        data.id == sessionId &&
+        isValidId(data.id) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 120 &&
+        data.gudang is string && data.gudang.size() >= 1 && data.gudang.size() <= 120 &&
+        data.tanggal is string && data.tanggal.size() >= 1 && data.tanggal.size() <= 20 &&
+        data.catatan is string && data.catatan.size() <= 500 &&
+        data.status in ['AKTIF', 'SELESAI'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is number;
+    }
+
+    function isValidMasterSku(data) {
+      return data.keys().hasAll(['sku', 'barcodes', 'nama', 'satuan', 'stokSistem']) &&
+        data.keys().hasOnly(['sku', 'barcodes', 'nama', 'satuan', 'stokSistem', 'updatedAt']) &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 120 &&
+        data.barcodes is list && data.barcodes.size() <= 50 &&
+        (data.barcodes.size() == 0 || data.barcodes[0] is string) &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 200 &&
+        data.satuan is string && data.satuan.size() >= 1 && data.satuan.size() <= 40 &&
+        data.stokSistem is number && data.stokSistem >= 0 &&
+        (!data.keys().hasAny(['updatedAt']) || data.updatedAt is number);
+    }
+
+    function isValidBarcodeIndex(data) {
+      return data.keys().hasAll(['barcode', 'sku', 'skuDocId', 'updatedAt']) &&
+        data.keys().hasOnly(['barcode', 'sku', 'skuDocId', 'updatedAt']) &&
+        data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 120 &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 120 &&
+        isValidId(data.skuDocId) &&
+        data.updatedAt is number;
+    }
+
+    function isValidMasterLokasi(data) {
+      return data.keys().hasAll(['kode', 'nama']) &&
+        data.keys().hasOnly(['kode', 'nama', 'updatedAt']) &&
+        data.kode is string && data.kode.size() >= 1 && data.kode.size() <= 80 &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 160 &&
+        (!data.keys().hasAny(['updatedAt']) || data.updatedAt is number);
+    }
+
+    function isValidCount(data, countId) {
+      return data.keys().hasAll(['id', 'sessionId', 'lokasi', 'sku', 'barcodeScanned', 'namaProduk', 'satuan', 'qty', 'status', 'userId', 'userName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'sessionId', 'lokasi', 'sku', 'barcodeScanned', 'namaProduk', 'satuan', 'qty', 'status', 'userId', 'userName', 'createdAt', 'updatedAt']) &&
+        data.id == countId &&
+        isValidId(data.id) &&
+        isValidId(data.sessionId) &&
+        data.lokasi is string && data.lokasi.size() >= 1 && data.lokasi.size() <= 120 &&
+        data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 120 &&
+        data.barcodeScanned is string && data.barcodeScanned.size() <= 120 &&
+        data.namaProduk is string && data.namaProduk.size() >= 1 && data.namaProduk.size() <= 200 &&
+        data.satuan is string && data.satuan.size() >= 1 && data.satuan.size() <= 40 &&
+        data.qty is number && data.qty >= 0 &&
+        data.status in ['Terdaftar', 'Tidak Terdaftar'] &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        data.createdAt is number &&
+        data.updatedAt is number;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['aksi', 'target', 'nilaiLama', 'nilaiBaru', 'userId', 'userName', 'waktu']) &&
+        data.keys().hasOnly(['aksi', 'target', 'nilaiLama', 'nilaiBaru', 'userId', 'userName', 'waktu']) &&
+        data.aksi is string && data.aksi.size() >= 1 && data.aksi.size() <= 80 &&
+        data.target is string && data.target.size() >= 1 && data.target.size() <= 160 &&
+        data.nilaiLama is string && data.nilaiLama.size() <= 500 &&
+        data.nilaiBaru is string && data.nilaiBaru.size() <= 500 &&
+        isValidId(data.userId) &&
+        data.userId == request.auth.uid &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        data.waktu is number;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. System Bootstrap Sentinel
+    match /system/bootstrap {
+      allow get: if true;
+      allow create: if isSignedIn() && isBootstrapPending() && isValidBootstrap(incoming());
+      allow update, delete, list: if false;
+    }
+
+    // 2. Users
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isSignedIn() && isValidUser(incoming(), uid) && (
+        // Bootstrapped Owner Admin
+        (isBootstrappedAdmin() && request.auth.uid == uid && incoming().role == 'ADMIN' && incoming().aktif == true) ||
+        // First Admin Bootstrap
+        (
+          isBootstrapPending() &&
+          request.auth.uid == uid &&
+          incoming().role == 'ADMIN' &&
+          incoming().aktif == true &&
+          existsAfter(/databases/$(database)/documents/system/bootstrap)
+        ) ||
+        // Undangan email Google oleh Admin
+        (
+          request.auth.uid == uid &&
+          hasValidInvite() &&
+          incoming().role == inviteData().role &&
+          incoming().aktif == true
+        ) ||
+        // Admin aktif menambahkan user baru
+        isAdmin()
+      );
+      allow update: if isValidId(uid) && isValidUser(incoming(), uid) && (
+        isAdmin() ||
+        (
+          isActiveUser() &&
+          request.auth.uid == uid &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().role == existing().role &&
+          incoming().aktif == existing().aktif &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastActive', 'lastLokasi'])
+        )
+      );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 3. User Invites (untuk login Google Petugas/Admin)
+    match /userInvites/{emailId} {
+      allow get: if isValidEmailDocId(emailId) && (
+        isAdmin() ||
+        (isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == emailId)
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidEmailDocId(emailId) && isAdmin() && isValidUserInvite(incoming(), emailId);
+      allow delete: if isValidEmailDocId(emailId) && isAdmin();
+    }
+
+    // 4. Sessions
+    match /sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(sessionId) && isAdmin() && isValidSession(incoming(), sessionId);
+      allow update: if isValidId(sessionId) && isAdmin() && isValidSession(incoming(), sessionId) &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(sessionId) && isAdmin();
+    }
+
+    // 5. Master SKU
+    match /masterSku/{skuId} {
+      allow get: if isValidId(skuId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(skuId) && isAdmin() && isValidMasterSku(incoming());
+      allow update: if isValidId(skuId) && isValidMasterSku(incoming()) && (
+        isAdmin() ||
+        (
+          isActiveUser() &&
+          incoming().sku == existing().sku &&
+          incoming().nama == existing().nama &&
+          incoming().satuan == existing().satuan &&
+          incoming().stokSistem == existing().stokSistem &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['barcodes', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(skuId) && isAdmin();
+    }
+
+    // 6. Barcode Index
+    match /barcodeIndex/{barcodeId} {
+      allow get: if isValidId(barcodeId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(barcodeId) && isActiveUser() && isValidBarcodeIndex(incoming());
+      allow update, delete: if isValidId(barcodeId) && isAdmin();
+    }
+
+    // 7. Master Lokasi
+    match /masterLokasi/{lokasiId} {
+      allow get: if isValidId(lokasiId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create, update: if isValidId(lokasiId) && isAdmin() && isValidMasterLokasi(incoming());
+      allow delete: if isValidId(lokasiId) && isAdmin();
+    }
+
+    // 8. Counts (Hasil Hitung)
+    match /counts/{countId} {
+      allow get: if isValidId(countId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(countId) &&
+        isActiveUser() &&
+        isValidCount(incoming(), countId) &&
+        incoming().userId == request.auth.uid &&
+        isSessionActive(incoming().sessionId);
+      allow update: if isValidId(countId) &&
+        isValidCount(incoming(), countId) &&
+        incoming().id == existing().id &&
+        incoming().sessionId == existing().sessionId &&
+        incoming().lokasi == existing().lokasi &&
+        incoming().sku == existing().sku &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (
+            isActiveUser() &&
+            isSessionActive(existing().sessionId) &&
+            incoming().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['qty', 'barcodeScanned', 'userId', 'userName', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(countId) && (
+        isAdmin() ||
+        (
+          isActiveUser() &&
+          existing().userId == request.auth.uid &&
+          isSessionActive(existing().sessionId)
+        )
+      );
+    }
+
+    // 9. Audit Log (Immutable)
+    match /auditLog/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isActiveUser() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

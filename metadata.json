@@ -1,0 +1,6 @@
+{
+  "name": "StockOpname Pro — Sistem Inventori Gudang",
+  "description": "Aplikasi web Stock Opname terpadu dengan Aplikasi Operator mobile (offline-ready & barcode/QR scanner) serta Dashboard admin realtime dengan export Excel.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
